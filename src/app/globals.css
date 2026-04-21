@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 0 0% 100%;
+  --bg-muted: 240 5% 96%;
+  --surface: 0 0% 100%;
+  --surface-hover: 240 5% 98%;
+  --border: 240 6% 90%;
+  --fg: 240 10% 10%;
+  --fg-muted: 240 4% 46%;
+  --fg-subtle: 240 5% 65%;
+  --accent: 243 75% 59%;
+  --accent-fg: 0 0% 100%;
+  --accent-soft: 243 100% 97%;
+  --success: 142 71% 45%;
+  --warning: 38 92% 50%;
+  --danger: 0 84% 60%;
+  --ring: 243 75% 59%;
+}
+
+.dark {
+  --bg: 240 10% 4%;
+  --bg-muted: 240 6% 8%;
+  --surface: 240 8% 7%;
+  --surface-hover: 240 7% 11%;
+  --border: 240 5% 16%;
+  --fg: 0 0% 98%;
+  --fg-muted: 240 5% 65%;
+  --fg-subtle: 240 4% 46%;
+  --accent: 243 80% 68%;
+  --accent-fg: 240 10% 6%;
+  --accent-soft: 243 50% 16%;
+}
+
+* { border-color: hsl(var(--border)); }
+
+html, body { height: 100%; }
+
+body {
+  background: hsl(var(--bg));
+  color: hsl(var(--fg));
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
+}
+
+/* Scrollbar — subtle, modern */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--fg-subtle)); background-clip: padding-box; border: 2px solid transparent; }
+
+/* Focus ring */
+:focus-visible {
+  outline: 2px solid hsl(var(--ring) / 0.5);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Utility classes for theme */
+@layer utilities {
+  .bg-surface { background: hsl(var(--surface)); }
+  .bg-surface-hover { background: hsl(var(--surface-hover)); }
+  .bg-muted { background: hsl(var(--bg-muted)); }
+  .bg-accent-soft { background: hsl(var(--accent-soft)); }
+  .bg-accent { background: hsl(var(--accent)); }
+  .text-fg { color: hsl(var(--fg)); }
+  .text-muted { color: hsl(var(--fg-muted)); }
+  .text-subtle { color: hsl(var(--fg-subtle)); }
+  .text-accent { color: hsl(var(--accent)); }
+  .border-default { border-color: hsl(var(--border)); }
+}
+
+/* Subtle animation */
+.fade-in { animation: fade-in 180ms ease-out; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

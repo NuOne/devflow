@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  name      String
+  password  String?
+  avatar    String?
+  image     String?
+  role      String    @default("member") // admin | member
+  emailVerified DateTime?
+  createdAt DateTime  @default(now())
+  tasks     Task[]    @relation("AssignedTasks")
+  messages  Message[]
+  tickets   Ticket[]  @relation("TicketAssignee")
+  accounts  Account[]
+  sessions  Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  @@unique([identifier, token])
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  name        String
+  key         String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  tasks       Task[]
+  releases    Release[]
+  channels    Channel[]
+  sprints     Sprint[]
+}
+
+model Sprint {
+  id        String    @id @default(cuid())
+  name      String
+  goal      String?
+  status    String    @default("planned") // planned | active | completed
+  startDate DateTime?
+  endDate   DateTime?
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id])
+  tasks     Task[]
+  createdAt DateTime  @default(now())
+}
+
+model Task {
+  id           String    @id @default(cuid())
+  key          String    @unique
+  title        String
+  description  String?
+  status       String    @default("todo") // todo | in_progress | in_review | done
+  priority     String    @default("medium") // low | medium | high | urgent
+  storyPoints  Int?
+  startDate    DateTime?
+  dueDate      DateTime?
+  projectId    String
+  project      Project   @relation(fields: [projectId], references: [id])
+  assigneeId   String?
+  assignee     User?     @relation("AssignedTasks", fields: [assigneeId], references: [id])
+  releaseId    String?
+  release      Release?  @relation(fields: [releaseId], references: [id])
+  sprintId     String?
+  sprint       Sprint?   @relation(fields: [sprintId], references: [id])
+  dependsOnId  String?
+  dependsOn    Task?     @relation("TaskDeps", fields: [dependsOnId], references: [id])
+  dependents   Task[]    @relation("TaskDeps")
+  tickets      Ticket[]
+  rank         Float     @default(1000) // for ordering within backlog/sprint
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Customer {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  name      String
+  company   String?
+  portalToken String? @unique // simple token for passwordless portal access (demo)
+  createdAt DateTime  @default(now())
+  tickets   Ticket[]
+}
+
+model Ticket {
+  id          String          @id @default(cuid())
+  number      String          @unique // e.g., T-00042
+  subject     String
+  description String
+  status      String          @default("new") // new | triaged | in_progress | waiting_customer | resolved | closed
+  priority    String          @default("medium")
+  source      String          @default("email") // email | portal | api
+  customerId  String
+  customer    Customer        @relation(fields: [customerId], references: [id])
+  assigneeId  String?
+  assignee    User?           @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  taskId      String?
+  task        Task?           @relation(fields: [taskId], references: [id])
+  messages    TicketMessage[]
+  // AI auto-resolve fields
+  aiStatus       String?  // null | running | succeeded | failed
+  aiError        String?
+  aiAttempts     Int      @default(0)
+  pullRequestUrl String?
+  pullRequestNum Int?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model TicketMessage {
+  id           String    @id @default(cuid())
+  ticketId     String
+  ticket       Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  content      String
+  fromCustomer Boolean   @default(false)
+  authorName   String
+  isInternal   Boolean   @default(false) // true = engineer private note, hidden from customer
+  createdAt    DateTime  @default(now())
+}
+
+model Release {
+  id          String   @id @default(cuid())
+  name        String
+  tagName     String
+  status      String   @default("planned") // planned | in_progress | deployed
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id])
+  releaseDate DateTime?
+  tasks       Task[]
+  createdAt   DateTime @default(now())
+}
+
+model Channel {
+  id        String    @id @default(cuid())
+  name      String
+  type      String    @default("project") // project | release | general | dm
+  projectId String?
+  project   Project?  @relation(fields: [projectId], references: [id])
+  messages  Message[]
+  createdAt DateTime  @default(now())
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  content   String
+  channelId String
+  channel   Channel  @relation(fields: [channelId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model CalendarEvent {
+  id        String   @id @default(cuid())
+  title     String
+  start     DateTime
+  end       DateTime
+  type      String   @default("meeting") // meeting | deadline | release | deployment
+  sourceId  String?
+  createdAt DateTime @default(now())
+}

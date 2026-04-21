@@ -1,0 +1,555 @@
+{
+  "info": {
+    "_postman_id": "f0a1b2c3-d4e5-4678-9abc-def012345678",
+    "name": "DevFlow API",
+    "description": "All HTTP endpoints exposed by the DevFlow Next.js backend.\n\n## Auth model\n\n- **Engineer routes** (`/api/tasks`, `/api/sprints`, `/api/tickets/*`, `/api/messages`) use a NextAuth **session cookie** (`next-auth.session-token`).\n- **Customer portal routes** (`/api/portal/*`) use a **portal cookie** set by `/api/portal/login`.\n- **Webhook routes** (`/api/webhooks/*`) are public — no auth.\n\nThe **Auth → Sign in (engineer)** request runs CSRF-then-login automatically and Postman's cookie jar carries the session into every other engineer request. Just hit it once per session.\n\n## Variables\n\n| Variable | Default | What for |\n|---|---|---|\n| `baseUrl` | `http://localhost:3000` | App origin |\n| `email` | `alice@devflow.app` | Engineer login |\n| `password` | `password123` | Engineer password |\n| `projectId` | _(empty)_ | Set after first task/sprint create |\n| `taskId` | _(empty)_ | Capture from a list query or create response |\n| `sprintId` | _(empty)_ | Same |\n| `ticketId` | _(empty)_ | Same |\n| `channelId` | _(empty)_ | For chat routes |\n| `customerEmail` | `customer@example.com` | Portal login |\n\n## Quick start\n\n1. Import this collection into Postman.\n2. Make sure the dev/prod server is running on `baseUrl`.\n3. Run **Auth → Sign in (engineer)** once. Cookie jar captures the session.\n4. From any engineer request, hit Send.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
+    { "key": "email", "value": "alice@devflow.app", "type": "string" },
+    { "key": "password", "value": "password123", "type": "string" },
+    { "key": "csrfToken", "value": "", "type": "string" },
+    { "key": "projectId", "value": "", "type": "string" },
+    { "key": "taskId", "value": "", "type": "string" },
+    { "key": "sprintId", "value": "", "type": "string" },
+    { "key": "ticketId", "value": "", "type": "string" },
+    { "key": "channelId", "value": "", "type": "string" },
+    { "key": "customerEmail", "value": "customer@example.com", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Auth & Users",
+      "item": [
+        {
+          "name": "Get CSRF token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/csrf",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "csrf"]
+            },
+            "description": "Returns `{ csrfToken }`. Required as a hidden field for the credentials sign-in. The Sign in request fetches this automatically in its pre-request script."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign in (engineer) — credentials",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Fetch a fresh CSRF token before signing in.",
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/api/auth/csrf',",
+                  "  method: 'GET'",
+                  "}, function (err, res) {",
+                  "  if (err) { console.error(err); return; }",
+                  "  const token = res.json().csrfToken;",
+                  "  pm.collectionVariables.set('csrfToken', token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "email", "value": "{{email}}", "type": "text" },
+                { "key": "password", "value": "{{password}}", "type": "text" },
+                { "key": "csrfToken", "value": "{{csrfToken}}", "type": "text" },
+                { "key": "callbackUrl", "value": "{{baseUrl}}/", "type": "text" },
+                { "key": "json", "value": "true", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/callback/credentials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "callback", "credentials"]
+            },
+            "description": "POST `email`/`password`/`csrfToken` to NextAuth's credentials callback. Postman's cookie jar picks up `next-auth.session-token` and reuses it for every subsequent request to the same host.\n\nDefault test users (from `prisma/seed.ts`): `alice@devflow.app` (admin), `bob@devflow.app`, `carol@devflow.app` — all password `password123`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/session",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "session"]
+            },
+            "description": "Returns the current user `{ user: { id, name, email, role } }` or `{}` if signed out. Useful to confirm the session cookie is working."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign out",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/api/auth/csrf',",
+                  "  method: 'GET'",
+                  "}, function (err, res) {",
+                  "  if (err) { console.error(err); return; }",
+                  "  pm.collectionVariables.set('csrfToken', res.json().csrfToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "csrfToken", "value": "{{csrfToken}}", "type": "text" },
+                { "key": "callbackUrl", "value": "{{baseUrl}}/login", "type": "text" },
+                { "key": "json", "value": "true", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/signout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "signout"]
+            },
+            "description": "Clears the session cookie."
+          },
+          "response": []
+        },
+        {
+          "name": "Register user",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"New User\",\n  \"email\": \"new.user@devflow.app\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            },
+            "description": "Creates a new user with role `member`. Returns 409 if email exists, 400 if password < 6 chars."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "description": "POST is admin-only (returns 403 for non-admin). PATCH/DELETE require any signed-in user.",
+      "item": [
+        {
+          "name": "Create task (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Add OAuth login button\",\n  \"projectId\": \"{{projectId}}\",\n  \"priority\": \"medium\",\n  \"assigneeId\": null,\n  \"startDate\": \"2026-04-22\",\n  \"dueDate\": \"2026-04-29\",\n  \"dependsOnId\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"]
+            },
+            "description": "Auto-generates the task key as `<PROJECT_KEY>-N`. `projectId` and `title` are required. 403 if not admin."
+          },
+          "response": []
+        },
+        {
+          "name": "Update task",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\",\n  \"sprintId\": \"{{sprintId}}\",\n  \"storyPoints\": 5,\n  \"assigneeId\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}"]
+            },
+            "description": "Whitelisted fields: `title`, `description`, `status` (todo|in_progress|in_review|done), `priority`, `storyPoints`, `startDate`, `dueDate`, `assigneeId`, `releaseId`, `sprintId`, `dependsOnId`, `rank`.\n\nEmpty string for `sprintId`/`assigneeId`/`releaseId`/`dependsOnId` clears the field (e.g. moves task back to backlog).\n\nIf `status` changes, any linked tickets cascade to a matching status."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Sprints",
+      "description": "All sprint endpoints are admin-only (`session.user.role === 'admin'`).",
+      "item": [
+        {
+          "name": "Create sprint (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sprint 16 — Polish\",\n  \"goal\": \"Cleanup, performance, and bug bash\",\n  \"startDate\": \"2026-05-01\",\n  \"endDate\": \"2026-05-15\",\n  \"projectId\": \"{{projectId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/sprints",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "sprints"]
+            },
+            "description": "Creates a sprint with `status: planned`. Use PATCH to start/complete it."
+          },
+          "response": []
+        },
+        {
+          "name": "Start sprint (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/sprints/{{sprintId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "sprints", "{{sprintId}}"]
+            },
+            "description": "Transitions a sprint to `active`. Any other active sprint in the same project is auto-completed (one-active-per-project rule)."
+          },
+          "response": []
+        },
+        {
+          "name": "Complete sprint (admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/sprints/{{sprintId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "sprints", "{{sprintId}}"]
+            },
+            "description": "Marks the sprint completed. Any incomplete tasks (`status != 'done'`) are returned to the backlog (`sprintId = null`)."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete sprint (admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sprints/{{sprintId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "sprints", "{{sprintId}}"]
+            },
+            "description": "Moves all tasks back to the backlog before deleting the sprint."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Tickets",
+      "description": "Engineer-side ticket operations. AI auto-resolve only runs for low/medium priority tickets.",
+      "item": [
+        {
+          "name": "Update ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\",\n  \"assigneeId\": null,\n  \"taskId\": null,\n  \"priority\": \"medium\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tickets/{{ticketId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tickets", "{{ticketId}}"]
+            },
+            "description": "Generic updater — any column on the Ticket model is passed straight through. Use `null` to clear an FK."
+          },
+          "response": []
+        },
+        {
+          "name": "Reply to ticket (engineer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Looking into this now — will reply within an hour.\",\n  \"isInternal\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tickets", "{{ticketId}}", "messages"]
+            },
+            "description": "Posts a reply on behalf of the signed-in engineer. Set `isInternal: true` for a private engineer-only note (hidden from customer)."
+          },
+          "response": []
+        },
+        {
+          "name": "Trigger AI auto-resolve",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tickets/{{ticketId}}/ai-resolve",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tickets", "{{ticketId}}", "ai-resolve"]
+            },
+            "description": "Runs the Claude → GitHub PR pipeline.\n\n**Returns 400** if ticket priority is not `low` or `medium`.\n**Returns 409** if an AI run is already in progress.\n**Returns 500** with a friendly error message if `ANTHROPIC_API_KEY` / `GITHUB_PAT` / `GITHUB_REPO` are unset.\n\nOn success returns `{ pullRequestUrl, pullRequestNum, branch }` and updates the ticket with `aiStatus='succeeded'`, `pullRequestUrl`, plus an internal note in the conversation."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Chat / Messages",
+      "item": [
+        {
+          "name": "List messages by channel",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/messages?channelId={{channelId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "messages"],
+              "query": [
+                { "key": "channelId", "value": "{{channelId}}" }
+              ]
+            },
+            "description": "Returns up to 100 messages for the channel, oldest-first, each with `{ user: { name } }` populated. Returns `[]` if `channelId` is missing."
+          },
+          "response": []
+        },
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channelId\": \"{{channelId}}\",\n  \"content\": \"Hey team, anyone reviewing the OAuth PR?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "messages"]
+            },
+            "description": "Posts as the signed-in user. Returns the message with the user's name attached."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Customer Portal",
+      "description": "Customer-side endpoints. Auth is a separate **portal cookie** set by `/api/portal/login` — distinct from the engineer NextAuth session. After portal login, Postman's cookie jar will carry the portal cookie automatically.",
+      "item": [
+        {
+          "name": "Portal login (passwordless)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/portal/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "portal", "login"]
+            },
+            "description": "Looks up (or creates) the customer by email and sets the portal cookie. **Demo-only** — production would email a magic link with the token instead."
+          },
+          "response": []
+        },
+        {
+          "name": "Create portal ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Cannot export reports\",\n  \"description\": \"Clicking the Export button does nothing in Safari 18.\",\n  \"priority\": \"medium\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/portal/tickets",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "portal", "tickets"]
+            },
+            "description": "Creates a new ticket with `source: 'portal'`, `status: 'new'`. Auto-generates the ticket number `T-NNNNN`. Also creates the first customer message."
+          },
+          "response": []
+        },
+        {
+          "name": "Reply to portal ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Yes, still happening on a fresh restart.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/portal/tickets/{{ticketId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "portal", "tickets", "{{ticketId}}", "messages"]
+            },
+            "description": "Customer reply. Returns 404 if the ticket doesn't belong to the signed-in portal customer. If the ticket was `waiting_customer`, status flips back to `in_progress`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Inbound Webhooks",
+      "description": "Public — no authentication. Configure your provider to POST here.",
+      "item": [
+        {
+          "name": "Email (SendGrid / Mailgun / Postmark)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"jane@acme.com\",\n  \"fromName\": \"Jane Customer\",\n  \"subject\": \"Login broken on iOS\",\n  \"body\": \"Cannot log in from my iPhone since this morning.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/webhooks/email",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "webhooks", "email"]
+            },
+            "description": "Normalized inbound email. Auto-creates the customer if unknown. If the subject contains an existing ticket reference like `T-00042` and matches the customer, appends as a reply instead of opening a new ticket."
+          },
+          "response": []
+        },
+        {
+          "name": "AWS pipeline event (CodePipeline)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"detail\": {\n    \"state\": \"SUCCEEDED\",\n    \"pipeline\": \"devflow-prod-deploy\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/webhooks/aws",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "webhooks", "aws"]
+            },
+            "description": "Receives AWS CodePipeline state-change events. Currently logs only — TODO: update Release status."
+          },
+          "response": []
+        },
+        {
+          "name": "Azure pipeline event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventType\": \"build.complete\",\n  \"resource\": {\n    \"status\": \"succeeded\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/webhooks/azure",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "webhooks", "azure"]
+            },
+            "description": "Azure DevOps pipeline run notification. Currently logs only — TODO: update Release status."
+          },
+          "response": []
+        },
+        {
+          "name": "Bitbucket repo event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Event-Key", "value": "pullrequest:fulfilled" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repository\": {\n    \"name\": \"devflow\"\n  },\n  \"pullrequest\": {\n    \"source\": { \"branch\": { \"name\": \"feature/CORE-42-login\" } }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/webhooks/bitbucket",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "webhooks", "bitbucket"]
+            },
+            "description": "Bitbucket repo events (push, pull request, etc). Reads the `X-Event-Key` header. Currently logs only — TODO: match branch name to a Task key and update its status."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,750 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DevFlow API",
+    "version": "1.0.0",
+    "description": "All HTTP endpoints exposed by the DevFlow Next.js backend.\n\n### Auth model\n\n- **Engineer routes** (`/api/tasks`, `/api/sprints`, `/api/tickets/*`, `/api/messages`) require a NextAuth session cookie (`next-auth.session-token`). Sign in via `POST /api/auth/callback/credentials` first.\n- **Customer portal routes** (`/api/portal/*`) require a `portal_token` cookie set by `POST /api/portal/login`.\n- **Webhook routes** (`/api/webhooks/*`) are public — no auth.\n\n### Defaults from seed\n\n- Engineer login: `alice@devflow.app` / `password123` (admin), `bob@devflow.app`, `carol@devflow.app`."
+  },
+  "servers": [
+    { "url": "http://localhost:3000", "description": "Local dev / prod build" }
+  ],
+  "tags": [
+    { "name": "Auth & Users", "description": "Sign in, register, session" },
+    { "name": "Tasks", "description": "Engineering tasks (admin POST, signed-in PATCH/DELETE)" },
+    { "name": "Sprints", "description": "Sprint planning — admin only" },
+    { "name": "Tickets", "description": "Customer support tickets" },
+    { "name": "Chat", "description": "Channel messages" },
+    { "name": "Customer Portal", "description": "Customer-facing endpoints" },
+    { "name": "Webhooks", "description": "Inbound webhooks (no auth)" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "next-auth.session-token",
+        "description": "Set by `POST /api/auth/callback/credentials`. Engineer (NextAuth) session."
+      },
+      "portalCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "portal_token",
+        "description": "Set by `POST /api/portal/login`. Customer portal session."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string" } },
+        "required": ["error"]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string", "enum": ["admin", "member"] }
+        }
+      },
+      "RegisterInput": {
+        "type": "object",
+        "required": ["name", "email", "password"],
+        "properties": {
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 6 }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "user": { "$ref": "#/components/schemas/User" },
+          "expires": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "key": { "type": "string", "example": "CORE-42" },
+          "title": { "type": "string" },
+          "description": { "type": "string", "nullable": true },
+          "status": { "type": "string", "enum": ["todo", "in_progress", "in_review", "done"] },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+          "storyPoints": { "type": "integer", "nullable": true },
+          "startDate": { "type": "string", "format": "date-time", "nullable": true },
+          "dueDate": { "type": "string", "format": "date-time", "nullable": true },
+          "projectId": { "type": "string" },
+          "assigneeId": { "type": "string", "nullable": true },
+          "releaseId": { "type": "string", "nullable": true },
+          "sprintId": { "type": "string", "nullable": true },
+          "dependsOnId": { "type": "string", "nullable": true },
+          "rank": { "type": "number" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TaskCreate": {
+        "type": "object",
+        "required": ["title", "projectId"],
+        "properties": {
+          "title": { "type": "string" },
+          "projectId": { "type": "string" },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "default": "medium" },
+          "assigneeId": { "type": "string", "nullable": true },
+          "startDate": { "type": "string", "format": "date" },
+          "dueDate": { "type": "string", "format": "date" },
+          "dependsOnId": { "type": "string", "nullable": true }
+        }
+      },
+      "TaskUpdate": {
+        "type": "object",
+        "description": "Whitelist of editable fields. Empty string for `sprintId`/`assigneeId`/`releaseId`/`dependsOnId` clears the FK.",
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string", "nullable": true },
+          "status": { "type": "string", "enum": ["todo", "in_progress", "in_review", "done"] },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+          "storyPoints": { "type": "integer", "nullable": true },
+          "startDate": { "type": "string", "format": "date" },
+          "dueDate": { "type": "string", "format": "date" },
+          "assigneeId": { "type": "string", "nullable": true },
+          "releaseId": { "type": "string", "nullable": true },
+          "sprintId": { "type": "string", "nullable": true, "description": "Empty string moves task back to backlog" },
+          "dependsOnId": { "type": "string", "nullable": true },
+          "rank": { "type": "number" }
+        }
+      },
+      "Sprint": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "goal": { "type": "string", "nullable": true },
+          "status": { "type": "string", "enum": ["planned", "active", "completed"] },
+          "startDate": { "type": "string", "format": "date-time", "nullable": true },
+          "endDate": { "type": "string", "format": "date-time", "nullable": true },
+          "projectId": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SprintCreate": {
+        "type": "object",
+        "required": ["name", "projectId"],
+        "properties": {
+          "name": { "type": "string" },
+          "goal": { "type": "string", "nullable": true },
+          "startDate": { "type": "string", "format": "date" },
+          "endDate": { "type": "string", "format": "date" },
+          "projectId": { "type": "string" }
+        }
+      },
+      "SprintUpdate": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "goal": { "type": "string", "nullable": true },
+          "status": { "type": "string", "enum": ["planned", "active", "completed"], "description": "`active` auto-completes any other active sprint in same project. `completed` returns incomplete tasks to backlog." },
+          "startDate": { "type": "string", "format": "date", "nullable": true },
+          "endDate": { "type": "string", "format": "date", "nullable": true }
+        }
+      },
+      "Ticket": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": "string", "example": "T-00042" },
+          "subject": { "type": "string" },
+          "description": { "type": "string" },
+          "status": { "type": "string", "enum": ["new", "triaged", "in_progress", "waiting_customer", "resolved", "closed"] },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+          "source": { "type": "string", "enum": ["email", "portal", "api"] },
+          "customerId": { "type": "string" },
+          "assigneeId": { "type": "string", "nullable": true },
+          "taskId": { "type": "string", "nullable": true },
+          "aiStatus": { "type": "string", "enum": ["running", "succeeded", "failed"], "nullable": true },
+          "aiError": { "type": "string", "nullable": true },
+          "aiAttempts": { "type": "integer" },
+          "pullRequestUrl": { "type": "string", "format": "uri", "nullable": true },
+          "pullRequestNum": { "type": "integer", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TicketUpdate": {
+        "type": "object",
+        "description": "Generic — any column on the Ticket model is accepted.",
+        "properties": {
+          "subject": { "type": "string" },
+          "status": { "type": "string", "enum": ["new", "triaged", "in_progress", "waiting_customer", "resolved", "closed"] },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+          "assigneeId": { "type": "string", "nullable": true },
+          "taskId": { "type": "string", "nullable": true }
+        }
+      },
+      "TicketMessage": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "ticketId": { "type": "string" },
+          "content": { "type": "string" },
+          "fromCustomer": { "type": "boolean" },
+          "authorName": { "type": "string" },
+          "isInternal": { "type": "boolean", "description": "Engineer-only private note, hidden from customer" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "content": { "type": "string" },
+          "channelId": { "type": "string" },
+          "userId": { "type": "string" },
+          "user": {
+            "type": "object",
+            "properties": { "name": { "type": "string" } }
+          },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PortalLoginInput": {
+        "type": "object",
+        "required": ["email"],
+        "properties": { "email": { "type": "string", "format": "email" } }
+      },
+      "PortalTicketCreate": {
+        "type": "object",
+        "required": ["subject", "description"],
+        "properties": {
+          "subject": { "type": "string" },
+          "description": { "type": "string" },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "default": "medium" }
+        }
+      },
+      "AiResolveResult": {
+        "type": "object",
+        "properties": {
+          "pullRequestUrl": { "type": "string", "format": "uri" },
+          "pullRequestNum": { "type": "integer" },
+          "branch": { "type": "string" }
+        }
+      },
+      "EmailWebhookInput": {
+        "type": "object",
+        "required": ["from"],
+        "properties": {
+          "from": { "type": "string", "format": "email" },
+          "fromName": { "type": "string" },
+          "subject": { "type": "string" },
+          "body": { "type": "string" },
+          "text": { "type": "string", "description": "Alias for body" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/auth/csrf": {
+      "get": {
+        "tags": ["Auth & Users"],
+        "summary": "Get CSRF token",
+        "description": "Required as a hidden field for `POST /api/auth/callback/credentials`.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "csrfToken": { "type": "string" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/callback/credentials": {
+      "post": {
+        "tags": ["Auth & Users"],
+        "summary": "Sign in (engineer)",
+        "description": "POST `email`/`password`/`csrfToken` (urlencoded) to NextAuth's credentials callback. Sets `next-auth.session-token` cookie on success.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "csrfToken"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "example": "alice@devflow.app" },
+                  "password": { "type": "string", "example": "password123" },
+                  "csrfToken": { "type": "string" },
+                  "callbackUrl": { "type": "string", "default": "/" },
+                  "json": { "type": "string", "default": "true" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Signed in. Cookie set in response." },
+          "401": { "description": "Invalid credentials" }
+        }
+      }
+    },
+    "/api/auth/session": {
+      "get": {
+        "tags": ["Auth & Users"],
+        "summary": "Get current session",
+        "security": [{ "sessionCookie": [] }],
+        "responses": {
+          "200": {
+            "description": "Session object (or `{}` if signed out)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } }
+          }
+        }
+      }
+    },
+    "/api/auth/signout": {
+      "post": {
+        "tags": ["Auth & Users"],
+        "summary": "Sign out",
+        "security": [{ "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": ["csrfToken"],
+                "properties": {
+                  "csrfToken": { "type": "string" },
+                  "callbackUrl": { "type": "string" },
+                  "json": { "type": "string", "default": "true" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Signed out — cookie cleared" } }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Auth & Users"],
+        "summary": "Register a new user",
+        "description": "Creates a user with role `member`.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Created user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } },
+          "400": { "description": "Missing field or password too short", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "Email already registered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/tasks": {
+      "post": {
+        "tags": ["Tasks"],
+        "summary": "Create a task (admin only)",
+        "description": "Auto-generates `key` as `<PROJECT_KEY>-N`.",
+        "security": [{ "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskCreate" } } }
+        },
+        "responses": {
+          "200": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Task" } } } },
+          "400": { "description": "Missing `title` or `projectId`" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Admin/PM only" },
+          "404": { "description": "Project not found" }
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "patch": {
+        "tags": ["Tasks"],
+        "summary": "Update a task",
+        "description": "Cascades: if `status` changes, any linked tickets get a matching status update.",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskUpdate" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated task", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Task" } } } },
+          "401": { "description": "Unauthorized" }
+        }
+      },
+      "delete": {
+        "tags": ["Tasks"],
+        "summary": "Delete a task",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Deleted", "content": { "application/json": { "schema": { "type": "object", "properties": { "ok": { "type": "boolean" } } } } } },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/sprints": {
+      "post": {
+        "tags": ["Sprints"],
+        "summary": "Create a sprint (admin only)",
+        "description": "Creates with `status: planned`.",
+        "security": [{ "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SprintCreate" } } }
+        },
+        "responses": {
+          "200": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Sprint" } } } },
+          "400": { "description": "Missing `name` or `projectId`" },
+          "403": { "description": "Admin/PM only" }
+        }
+      }
+    },
+    "/api/sprints/{id}": {
+      "patch": {
+        "tags": ["Sprints"],
+        "summary": "Update a sprint (start / complete) — admin only",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SprintUpdate" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated sprint", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Sprint" } } } },
+          "403": { "description": "Admin/PM only" }
+        }
+      },
+      "delete": {
+        "tags": ["Sprints"],
+        "summary": "Delete a sprint (admin only)",
+        "description": "Moves all tasks back to backlog before deleting.",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Deleted" },
+          "403": { "description": "Admin/PM only" }
+        }
+      }
+    },
+    "/api/tickets/{id}": {
+      "patch": {
+        "tags": ["Tickets"],
+        "summary": "Update a ticket",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketUpdate" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated ticket", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ticket" } } } },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/tickets/{id}/messages": {
+      "post": {
+        "tags": ["Tickets"],
+        "summary": "Reply to a ticket (engineer)",
+        "description": "Set `isInternal: true` for a private engineer-only note hidden from customer.",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["content"],
+                "properties": {
+                  "content": { "type": "string" },
+                  "isInternal": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Created message", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketMessage" } } } },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/tickets/{id}/ai-resolve": {
+      "post": {
+        "tags": ["Tickets"],
+        "summary": "Trigger AI auto-resolve (Claude → GitHub PR)",
+        "description": "Runs the Claude → GitHub PR pipeline. Only works for `low`/`medium` priority tickets. Requires `ANTHROPIC_API_KEY`, `GITHUB_PAT`, `GITHUB_REPO` env vars.\n\nOn success: updates the ticket with `aiStatus='succeeded'`, `pullRequestUrl`, plus an internal note in the conversation.",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "PR opened", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiResolveResult" } } } },
+          "400": { "description": "Ticket priority not low/medium", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "Unauthorized" },
+          "404": { "description": "Ticket not found" },
+          "409": { "description": "Another AI run already in progress" },
+          "500": { "description": "Pipeline failure (e.g. missing env, Claude error, GitHub error)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/messages": {
+      "get": {
+        "tags": ["Chat"],
+        "summary": "List messages for a channel",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [
+          { "in": "query", "name": "channelId", "required": true, "schema": { "type": "string" }, "description": "Returns `[]` if missing." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 100 messages, oldest first",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Message" } } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Chat"],
+        "summary": "Send a message",
+        "security": [{ "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["channelId", "content"],
+                "properties": {
+                  "channelId": { "type": "string" },
+                  "content": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Created message", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } }
+        }
+      }
+    },
+    "/api/portal/login": {
+      "post": {
+        "tags": ["Customer Portal"],
+        "summary": "Portal login (passwordless, demo)",
+        "description": "Looks up or creates the customer by email and sets the `portal_token` cookie. **Demo only** — production should email a magic link.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PortalLoginInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Cookie set",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "ok": { "type": "boolean" } } } } }
+          },
+          "400": { "description": "Email required" }
+        }
+      }
+    },
+    "/api/portal/tickets": {
+      "post": {
+        "tags": ["Customer Portal"],
+        "summary": "Create a ticket from the portal",
+        "security": [{ "portalCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PortalTicketCreate" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "number": { "type": "string", "example": "T-00042" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Missing fields" },
+          "401": { "description": "Not signed in to portal" }
+        }
+      }
+    },
+    "/api/portal/tickets/{id}/messages": {
+      "post": {
+        "tags": ["Customer Portal"],
+        "summary": "Reply to a portal ticket",
+        "description": "If the ticket was `waiting_customer`, status flips back to `in_progress`.",
+        "security": [{ "portalCookie": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["content"],
+                "properties": { "content": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Created message", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketMessage" } } } },
+          "401": { "description": "Not signed in to portal" },
+          "404": { "description": "Ticket not found or not yours" }
+        }
+      }
+    },
+    "/api/webhooks/email": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "Inbound email (SendGrid / Mailgun / Postmark)",
+        "description": "Auto-creates the customer if unknown. If subject contains an existing ticket reference like `T-00042` and matches the customer, appends as a reply instead of opening a new ticket.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EmailWebhookInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "ticketId": { "type": "string" },
+                    "number": { "type": "string" },
+                    "messageId": { "type": "string" },
+                    "appended": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Missing `from`" }
+        }
+      }
+    },
+    "/api/webhooks/aws": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "AWS CodePipeline state-change event",
+        "description": "Currently logs only — TODO: update Release status.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "detail": {
+                    "type": "object",
+                    "properties": {
+                      "state": { "type": "string", "example": "SUCCEEDED" },
+                      "pipeline": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/webhooks/azure": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "Azure DevOps pipeline event",
+        "description": "Currently logs only — TODO: update Release status.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "eventType": { "type": "string", "example": "build.complete" },
+                  "resource": {
+                    "type": "object",
+                    "properties": { "status": { "type": "string", "example": "succeeded" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/webhooks/bitbucket": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "Bitbucket repo event",
+        "description": "Reads `X-Event-Key` header. Currently logs only — TODO: match branch name to a Task key.",
+        "parameters": [
+          { "in": "header", "name": "X-Event-Key", "schema": { "type": "string" }, "example": "pullrequest:fulfilled" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repository": {
+                    "type": "object",
+                    "properties": { "name": { "type": "string" } }
+                  },
+                  "pullrequest": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "branch": {
+                            "type": "object",
+                            "properties": { "name": { "type": "string" } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "event": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
