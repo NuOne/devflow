@@ -2,16 +2,31 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { auth } from "@/auth";
 
+/**
+ * POST /api/tasks — create a task.
+ * Admin/PM only. Generates a `<PROJECT_KEY>-N` key automatically.
+ */
 export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  // Only admins/PMs can schedule tasks for the team
   if ((session.user as any).role !== "admin") {
     return NextResponse.json({ error: "Forbidden — admin/PM only" }, { status: 403 });
   }
 
-  const body = await req.json();
-  const { title, assigneeId, startDate, dueDate, priority, dependsOnId, projectId } = body;
+  const body = await req.json().catch(() => ({}));
+  const {
+    title,
+    description,
+    assigneeId,
+    startDate,
+    dueDate,
+    priority,
+    status,
+    storyPoints,
+    sprintId,
+    dependsOnId,
+    projectId,
+  } = body;
 
   if (!title || !projectId) {
     return NextResponse.json({ error: "title and projectId are required" }, { status: 400 });
@@ -27,15 +42,18 @@ export async function POST(req: Request) {
     data: {
       key,
       title,
-      status: "todo",
+      description: description || null,
+      status: status || "todo",
       priority: priority || "medium",
+      storyPoints: typeof storyPoints === "number" ? storyPoints : null,
       startDate: startDate ? new Date(startDate) : null,
       dueDate: dueDate ? new Date(dueDate) : null,
       projectId,
       assigneeId: assigneeId || null,
+      sprintId: sprintId || null,
       dependsOnId: dependsOnId || null,
     },
   });
 
-  return NextResponse.json(task);
+  return NextResponse.json(task, { status: 201 });
 }

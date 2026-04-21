@@ -2,36 +2,44 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Taskze-inspired light theme.
+  - Page background: warm off-white (Sidebar shares this so it blends into
+    the page; cards float on top in pure white with very soft shadows).
+  - Brand: deep emerald used sparingly for hero surfaces, active states,
+    and primary CTAs.
+  - Generous radii everywhere so corners feel friendly.
+*/
 :root {
-  --bg: 0 0% 100%;
-  --bg-muted: 240 5% 96%;
+  --bg: 60 6% 96%;             /* warm cream */
+  --bg-muted: 60 6% 94%;
   --surface: 0 0% 100%;
-  --surface-hover: 240 5% 98%;
-  --border: 240 6% 90%;
-  --fg: 240 10% 10%;
-  --fg-muted: 240 4% 46%;
-  --fg-subtle: 240 5% 65%;
-  --accent: 243 75% 59%;
+  --surface-hover: 60 5% 97%;
+  --border: 60 6% 89%;
+  --fg: 220 18% 16%;
+  --fg-muted: 220 10% 38%;
+  --fg-subtle: 220 8% 56%;
+  --accent: 155 55% 26%;        /* brand-600 */
   --accent-fg: 0 0% 100%;
-  --accent-soft: 243 100% 97%;
-  --success: 142 71% 45%;
+  --accent-soft: 155 50% 94%;
+  --success: 145 60% 38%;
   --warning: 38 92% 50%;
-  --danger: 0 84% 60%;
-  --ring: 243 75% 59%;
+  --danger: 0 75% 55%;
+  --ring: 155 55% 32%;
 }
 
 .dark {
-  --bg: 240 10% 4%;
-  --bg-muted: 240 6% 8%;
-  --surface: 240 8% 7%;
-  --surface-hover: 240 7% 11%;
-  --border: 240 5% 16%;
-  --fg: 0 0% 98%;
-  --fg-muted: 240 5% 65%;
-  --fg-subtle: 240 4% 46%;
-  --accent: 243 80% 68%;
-  --accent-fg: 240 10% 6%;
-  --accent-soft: 243 50% 16%;
+  --bg: 220 16% 7%;
+  --bg-muted: 220 14% 10%;
+  --surface: 220 14% 11%;
+  --surface-hover: 220 13% 14%;
+  --border: 220 10% 20%;
+  --fg: 60 8% 96%;
+  --fg-muted: 220 8% 68%;
+  --fg-subtle: 220 6% 50%;
+  --accent: 155 45% 55%;
+  --accent-fg: 220 16% 8%;
+  --accent-soft: 155 30% 18%;
 }
 
 * { border-color: hsl(var(--border)); }
@@ -74,5 +82,5 @@ body {
 }
 
 /* Subtle animation */
-.fade-in { animation: fade-in 180ms ease-out; }
-@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fade-in 220ms ease-out; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

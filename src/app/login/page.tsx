@@ -20,8 +20,16 @@ export default function LoginPage() {
     setError("");
     const res = await signIn("credentials", { email, password, redirect: false });
     setLoading(false);
-    if (res?.error) setError("Invalid email or password");
-    else router.push(callbackUrl);
+    if (res?.error) {
+      setError("Invalid email or password");
+      return;
+    }
+    // The root layout reads the session server-side via `await auth()` and
+    // shows the sidebar based on it. A soft `router.push` reuses the cached
+    // layout (rendered while unauthenticated → no sidebar). `router.refresh()`
+    // forces the layout to re-render with the now-valid session cookie.
+    router.push(callbackUrl);
+    router.refresh();
   }
 
   return (

@@ -29,7 +29,9 @@ export default function RegisterPage() {
       return;
     }
     await signIn("credentials", { email, password, redirect: false });
+    // Force the root layout to re-fetch the session so the sidebar appears.
     router.push("/");
+    router.refresh();
   }
 
   return (

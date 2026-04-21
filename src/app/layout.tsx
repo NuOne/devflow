@@ -21,10 +21,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="font-sans">
         <Providers>
           {authed ? (
-            <div className="flex h-screen bg-muted">
+            // Page bg is the cream `--bg` token; sidebar shares it so cards
+            // inside <main> appear to float on the same canvas.
+            <div className="flex h-screen">
               <Sidebar />
-              <main className="flex-1 overflow-auto">
-                <div className="fade-in">{children}</div>
+              <main className="flex-1 overflow-auto pr-3 pb-3">
+                <div className="fade-in h-full">{children}</div>
               </main>
             </div>
           ) : (
